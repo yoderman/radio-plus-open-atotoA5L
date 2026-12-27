@@ -167,6 +167,7 @@ public final class RadioPlaybackService extends MediaBrowserService {
     private long rebindDelayMs = MIN_REBIND_DELAY_MS;
     private FavoriteStore favoriteStore;
     private StationStore stationStore;
+    private RemoteTuning remoteTuning; // Main thread only.
     private StationNavigationStore stationNavigationStore;
     private volatile FavoriteStation pendingWidgetStation;
     private boolean pendingStationReusesPlayback;
@@ -793,6 +794,9 @@ public final class RadioPlaybackService extends MediaBrowserService {
 
     private void bindRecognizedOemRadio(RadioApiFactory.Detection detection) {
         boundDetection = detection;
+        // Without this, US AM stations are refused until the Radio+ screen has been opened.
+        FrequencyRules.setAmStep(FrequencyRules.preferredAmStep(detection.isAtotoA5L()));
+        updatePlaybackState(); // Offers seek and scan once the radio is known.
         if (shouldIgnoreRawMediaKeys()) resetRawMediaKeyDecisions();
         Intent intent = RadioBackendContract.serviceIntent(detection.profile);
         try {
@@ -2049,6 +2053,7 @@ public final class RadioPlaybackService extends MediaBrowserService {
             return;
         }
         FavoriteStation stored = findStoredStation(station.band, station.frequency);
+        endRemoteTuning();
         StationNameResolutionPolicy.userSelectedPlayback();
         pendingWidgetStation = stored == null ? station : stored;
         pendingStationReusesPlayback = reusePlayback;
@@ -2845,6 +2850,15 @@ public final class RadioPlaybackService extends MediaBrowserService {
             }
 
             @Override
+            public void onCustomAction(String action, Bundle extras) {
+                if (RemoteTuning.SEEK_UP.equals(action)) remoteSeek(true);
+                else if (RemoteTuning.SEEK_DOWN.equals(action)) remoteSeek(false);
+                else if (RemoteTuning.SCAN_AM.equals(action)) remoteScan(true);
+                else if (RemoteTuning.SCAN_FM.equals(action)) remoteScan(false);
+                else if (RemoteTuning.SCAN_STOP.equals(action)) stopRemoteScan();
+            }
+
+            @Override
             public void onPlayFromMediaId(String mediaId, Bundle extras) {
                 FavoriteStation station = MediaStationId.decode(mediaId);
                 if (station != null) {
@@ -3144,6 +3158,106 @@ public final class RadioPlaybackService extends MediaBrowserService {
         }
     }
 
+    // Seek and scan for another app, with no Radio+ screen open. Only the
+    // HCN radios, the A5L among them, have been wired up for this.
+    private boolean supportsRemoteTuning() {
+        RadioApiFactory.Detection device = boundDetection;
+        return device != null && device.profile.isHcn();
+    }
+
+    private void remoteSeek(boolean up) {
+        if (!supportsRemoteTuning() || remoteTuning != null) return;
+        startRemoteTuning(RemoteTuning.SEEK, "remote seek", (current, epoch) -> {
+            if (up) current.onSeekUpEvent();
+            else current.onSeekDownEvent();
+        });
+    }
+
+    private void remoteScan(boolean am) {
+        if (!supportsRemoteTuning() || remoteTuning != null) return;
+        startRemoteTuning(RemoteTuning.SCAN, "remote scan", (current, epoch) -> {
+            // The stock search covers the band the tuner is on.
+            if (FrequencyRules.isAm(normalizeBand(current.getCurrentBand())) != am) {
+                int lowest = !am ? FrequencyRules.FM_MIN
+                        : FrequencyRules.amStep() == FrequencyRules.AM_STEP_10
+                                ? FrequencyRules.AM_MIN_10 : FrequencyRules.AM_MIN;
+                if (!tuneTo(current, new FavoriteStation(am ? 3 : 0, lowest, ""), epoch)) return;
+            }
+            if (FrequencyRules.isAm(normalizeBand(current.getCurrentBand())) != am) return;
+            SupportTestLog.event(SupportTestLog.Event.SCAN_REQUEST);
+            current.onASEvent();
+        });
+    }
+
+    private void startRemoteTuning(String kind, String name, RadioCommand start) {
+        if (!playbackRequested) requestPlayback(true);
+        RemoteTuning tuning = new RemoteTuning(kind, SystemClock.elapsedRealtime());
+        remoteTuning = tuning;
+        updatePlaybackState();
+        executeRadioCommand(name, start);
+        mainHandler.postDelayed(() -> watchRemoteTuning(tuning), RemoteTuning.POLL_MS);
+    }
+
+    private void watchRemoteTuning(RemoteTuning tuning) {
+        IRadioServiceAPI current = radio;
+        if (tuning != remoteTuning) return;
+        if (current == null || stopping) {
+            endRemoteTuning();
+            return;
+        }
+        // Queued behind the command that started the search.
+        executor.submit(() -> {
+            try {
+                int band = normalizeBand(current.getCurrentBand());
+                int frequency = current.getCurrentFreq();
+                boolean busy = current.IsAS() || current.IsPS() || current.IsScan() || current.IsSeek();
+                mainHandler.post(() -> {
+                    if (tuning != remoteTuning) return;
+                    updateMediaMetadata(band, frequency, "", "");
+                    if (!tuning.finished(busy, frequency, SystemClock.elapsedRealtime())) {
+                        mainHandler.postDelayed(() -> watchRemoteTuning(tuning), RemoteTuning.POLL_MS);
+                    } else if (RemoteTuning.SCAN.equals(tuning.kind)) {
+                        saveRemoteScan(tuning, band);
+                    } else {
+                        endRemoteTuning();
+                    }
+                });
+            } catch (RemoteException | RuntimeException error) {
+                Log.w(TAG, "Could not watch the radio search", error);
+                mainHandler.post(() -> {
+                    if (tuning == remoteTuning) endRemoteTuning();
+                });
+            }
+        });
+    }
+
+    private void saveRemoteScan(RemoteTuning tuning, int band) {
+        executor.submit(() -> {
+            int[] found = RadioServiceClient.sanitizePresets(band, tunerMetadataReader.readPresets(band));
+            SupportTestLog.event(SupportTestLog.Event.SCAN_RESULTS, band, found.length);
+            stationStore.mergeDiscovered(band, found, java.util.Collections.emptyMap());
+            mainHandler.post(() -> {
+                notifyMediaLibraryChangedInternal();
+                if (tuning == remoteTuning) endRemoteTuning();
+            });
+        });
+    }
+
+    private void stopRemoteScan() {
+        RemoteTuning tuning = remoteTuning;
+        if (tuning == null || !RemoteTuning.SCAN.equals(tuning.kind)) return;
+        executeRadioCommand("remote scan stop", (current, epoch) -> {
+            // The same command starts and stops it, so never send it to an idle radio.
+            if (current.IsAS()) current.onASEvent();
+        });
+    }
+
+    private void endRemoteTuning() {
+        if (remoteTuning == null) return;
+        remoteTuning = null;
+        updatePlaybackState();
+    }
+
     private void updatePlaybackState() {
         if (mediaSession == null) {
             return;
@@ -3158,7 +3272,17 @@ public final class RadioPlaybackService extends MediaBrowserService {
                 | PlaybackState.ACTION_FAST_FORWARD
                 | PlaybackState.ACTION_REWIND;
         int advertised = advertisedPlaybackState();
-        mediaSession.setPlaybackState(new PlaybackState.Builder()
+        PlaybackState.Builder state = new PlaybackState.Builder();
+        if (supportsRemoteTuning()) {
+            for (String action : new String[]{RemoteTuning.SEEK_UP, RemoteTuning.SEEK_DOWN,
+                    RemoteTuning.SCAN_AM, RemoteTuning.SCAN_FM, RemoteTuning.SCAN_STOP}) {
+                state.addCustomAction(action, action.substring(action.lastIndexOf('.') + 1), R.drawable.ic_radio);
+            }
+        }
+        Bundle extras = new Bundle();
+        extras.putString(RemoteTuning.EXTRA_TUNING, remoteTuning == null ? "" : remoteTuning.kind);
+        mediaSession.setPlaybackState(state
+                .setExtras(extras)
                 .setActions(actions)
                 .setState(
                         advertised,
