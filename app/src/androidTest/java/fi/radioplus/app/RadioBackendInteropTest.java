@@ -125,7 +125,8 @@ public final class RadioBackendInteropTest {
     @Test public void legacyUsesVerifiedTransactionMapAndParcelTypes() throws Exception {
         for (String hash : new String[]{RadioBackendProfile.MT8163_APK_SHA256,
                 RadioBackendProfile.MT8163_20240912_APK_SHA256, RadioBackendProfile.MT8163_20250919_APK_SHA256,
-                RadioBackendProfile.ATOTO_A5L_APK_SHA256}) {
+                RadioBackendProfile.ZA_20250725_APK_SHA256, RadioBackendProfile.ZA_20250825_APK_SHA256,
+                RadioBackendProfile.ZE_20251112_APK_SHA256, RadioBackendProfile.ATOTO_A5L_APK_SHA256}) {
             checkLegacyTuner(RadioBackendProfile.forApkSha256(hash));
         }
     }
@@ -177,7 +178,7 @@ public final class RadioBackendInteropTest {
         return result[0];
     }
 
-    @Test public void issue6AfDoesNotProbeOrSendCommandsEvenWithAnAvailableSetter() throws Exception {
+    @Test public void issue6AfOnlySendsExplicitFmRequestsOnTheMatchingFirmware() throws Exception {
         org.junit.Assume.assumeTrue(BuildConfig.AF_TEST);
         RadioServiceClient client = new RadioServiceClient(
                 InstrumentationRegistry.getInstrumentation().getTargetContext(), new RadioServiceClient.Listener() {
@@ -200,15 +201,19 @@ public final class RadioBackendInteropTest {
             assertFalse(sessionAf(client, true));
             detection.set(client, new RadioApiFactory.Detection(profile, "",
                     RadioBackendProfile.MT8163_20240912_APK_SHA256, ""));
-            assertEquals(AlternativeFrequencies.Kind.NONE, client.afKind());
-            for (Boolean desired : new Boolean[]{null, true, false}) {
-                assertFalse(sessionAf(client, desired));
-                java.util.concurrent.CompletableFuture<Boolean> state = new java.util.concurrent.CompletableFuture<>();
-                client.alternativeFrequencies(desired, state::complete);
-                assertNull(state.get(5, TimeUnit.SECONDS));
-            }
+            assertEquals(AlternativeFrequencies.Kind.HCN_SESSION, client.afKind());
+            assertTrue(sessionAf(client, null));
             assertTrue(player.calls.isEmpty());
-            assertTrue(tuner.calls.isEmpty());
+            assertTrue(sessionAf(client, true));
+            assertTrue(sessionAf(client, false));
+            tuner.legacyBand = 3;
+            assertFalse(sessionAf(client, true));
+            tuner.omitValue = true;
+            assertFalse(sessionAf(client, true));
+            service.set(client, null);
+            assertFalse(sessionAf(client, true));
+            assertEquals(Arrays.asList(true, false), player.calls);
+            assertEquals(Arrays.asList(17, 17, 17, 17, 17), tuner.calls);
         } finally { client.close(); }
     }
 
@@ -311,7 +316,8 @@ public final class RadioBackendInteropTest {
 
     @Test public void v7AndUpdatedAjUseTheSameFull31MethodPrefix() throws Exception {
         for (String hash : new String[]{RadioBackendProfile.V7_APK_SHA256,
-                RadioBackendProfile.V7_20260918_APK_SHA256, RadioBackendProfile.MT8163_20260617_APK_SHA256}) {
+                RadioBackendProfile.V7_20260918_APK_SHA256, RadioBackendProfile.MT8163_20260617_APK_SHA256,
+                RadioBackendProfile.MT8163_20260915_APK_SHA256}) {
             Tuner tuner = new Tuner(false);
             IRadioServiceAPI api = RadioApiFactory.create(RadioBackendProfile.forApkSha256(hash), tuner);
             IRadioCallBack callback = new IRadioCallBack.Stub() {
@@ -342,7 +348,11 @@ public final class RadioBackendInteropTest {
     }
 
     @Test public void updatedAjUsesTheHcnServiceAndReadsBackAfChanges() throws Exception {
-        String hash = RadioBackendProfile.MT8163_20260617_APK_SHA256;
+        assertAjAfControl(RadioBackendProfile.MT8163_20260617_APK_SHA256);
+        assertAjAfControl(RadioBackendProfile.MT8163_20260915_APK_SHA256);
+    }
+
+    private void assertAjAfControl(String hash) throws Exception {
         RadioBackendProfile profile = RadioBackendProfile.forApkSha256(hash);
         assertEquals(RadioBackendContract.SERVICE_COMPONENT, RadioBackendContract.serviceIntent(profile).getComponent());
         Tuner tuner = new Tuner(false);

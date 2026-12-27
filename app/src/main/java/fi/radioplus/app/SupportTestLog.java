@@ -19,9 +19,10 @@ final class SupportTestLog {
         HCN_RF_CHANGE, HCN_LIST_STEP, HCN_WHEEL_RESULT, RDS_SCAN_CACHE, HCN_ROUTE_REPAIR, HCN_REPAIR_CHECK, HCN_REPAIR_CANCEL, HCN_REPAIR_TAIL, HCN_BUSY_TILE_CLAIM, HCN_FM_KEY_TRACK,
         UI_CREATE, UI_RESUME, UI_PAUSE, UI_STOP, UI_DESTROY, UI_1S, UI_5S, UI_1S_LATE, UI_5S_LATE,
         HCN_POLL_BEGIN, HCN_INFO_BEGIN, HCN_INFO_END, HCN_STATE_READY, HCN_UI_BEGIN, HCN_UI_DONE,
-        JUNSUN_PLAY_BEGIN, JUNSUN_PLAY_END, JUNSUN_KEYS_BEGIN, JUNSUN_KEYS_END,
-        ATOTO_KEYS_START, ATOTO_KEYS_END, ATOTO_FM_RETAINED, ATOTO_FM_ADOPTED, ATOTO_PLAY_BEGIN, ATOTO_PLAY_END, ATOTO_UI_READY, ATOTO_UI_5S, ATOTO_UI_PAUSED, RDS_EVENT,
+        JUNSUN_PLAY_BEGIN, JUNSUN_PLAY_END, JUNSUN_KEYS_BEGIN, JUNSUN_KEYS_END, JUNSUN_STOCK_AUDIO,
+        ATOTO_KEYS_START, ATOTO_KEYS_END, ATOTO_FM_RETAINED, ATOTO_STOCK_AUDIO, ATOTO_FM_ADOPTED, ATOTO_PLAY_BEGIN, ATOTO_PLAY_END, ATOTO_UI_READY, ATOTO_UI_5S, ATOTO_UI_PAUSED, RDS_EVENT,
         HCN_UI_TILE, HCN_LIST_SLOTS, HCN_FEATURES, HCN_SCAN_STOP, LOGO_IMPORT, STATION_RENAME, STATION_SELECT, SYU_TYPE, SYU_READY, SYU_UNCONFIRMED, SYU_HOST, SYU_TEXT, SYU_ROUTE, SYU_FOCUS, SYU_TUNER, SYU_FACTORY_OPEN,
+        ZE_SCAN, ZE_KEY, ZE_RDS,
         READBACK_REJECTED }
     enum Problem {
         STOCK_APK_UNKNOWN("The installed stock APK is not recognized. Send the stock radio/services APKs from this same firmware; do not replace them."),
@@ -221,9 +222,11 @@ final class SupportTestLog {
                 + "HCN_POLL_BEGIN: first tuner poll. HCN_INFO_BEGIN/END: first metadata read, END a=returned data, b=frequency matched. "
                 + "HCN_STATE_READY and HCN_UI_BEGIN/DONE track the first state sent to the screen.\n"
                 + "JUNSUN_PLAY_BEGIN/END b=initial request (0) or restore after marker (1). END a=radio route accepted. "
-                + "JUNSUN_KEYS_END a=marker completed, b=track released. "
+                + "JUNSUN_STOCK_AUDIO means Radio+ skipped the media-key track and repeat Play. "
+                + "Older JUNSUN_KEYS_END a=marker completed, b=track released. "
                 + "Missing events alone cannot confirm a crash.\n"
-                + "ATOTO_KEYS_END a=marker completed, b=track released. ATOTO_FM_RETAINED means no repeat Play. "
+                + "ATOTO_STOCK_AUDIO means Radio+ skipped the media-key track and repeat Play. "
+                + "Older ATOTO_KEYS_END a=marker completed, b=track released. ATOTO_FM_RETAINED means no repeat Play. "
                 + "ATOTO_FM_ADOPTED means an existing FM source was used without a playback request. "
                 + "ATOTO_PLAY_BEGIN/END bracket the factory requestPlayAudio call; a missing END points at that call. "
                 + "ATOTO_UI_5S confirms a main thread check five seconds after the first tuner state. "
@@ -248,6 +251,9 @@ final class SupportTestLog {
                 + "HCN_UI_TILE: a=tapped slot; b mask 1=favorites, 2=tuner confirmed. HCN_LIST_SLOTS: a=origin, b=expected neighbour; slots start at 1, 0=not listed.\n"
                 + "HCN_LIST_STEP: a=next (1) or previous (-1); b mask: 1=favorites (else stations), 2=timed key. "
                 + "HCN_WHEEL_RESULT: a=1 already on neighbour, 2 tuned, 0 unconfirmed, -1 unknown origin.\n"
+                + "ZE_SCAN: a=stock flags (1 auto scan, 2 any scan), b=band. ZE_KEY: a=live slot, b=origin known.\n"
+                + "ZE_RDS: a=0 unavailable, 1 no snapshot, 2 frequency conflict, 3 matched snapshot, 4 events only. "
+                + "b=1 listener, 2 event PS, 4 PS, 8 RT, 16 RDS. No text recorded.\n"
                 + "HCN_ROUTE_REPAIR: requested (1), local marker completed (2), skipped/failed (0); b=0 repair button, 1 first station selection after adoption, 2 startup/wake, 3 first selection on return, 4 remembered foreground reopen, 5 foreground playback selection. Not proof of key delivery.\n"
                 + "HCN_REPAIR_CHECK: changed condition mask a: 1=known source, 2=other source, 4=reported mute, 8=active Android media, 16=mute known; b=same trigger.\n"
                 + "HCN_REPAIR_CANCEL: pending routing attempt cancelled: 1=replaced, 2=endpoint reset, 3=playback stopped, 4=service destroyed.\n"

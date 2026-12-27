@@ -164,7 +164,11 @@ public final class RadioBackendProfileTest {
         String newApk = "cfd33701bef5876949f1b3abcdadb3d488f34c870088d9290d9d031f7fafc46d";
         assertEquals(RadioBackendProfile.HCN_LEGACY_25, RadioBackendProfile.forApkSha256(oldApk));
         assertEquals(RadioBackendProfile.HCN_AJ_31, RadioBackendProfile.forApkSha256(newApk));
-        for (String hash : new String[]{oldApk, newApk}) {
+        String octoberApk = "d879ae8c67f6e917b86632e070e454418ab42bf7c9e4a1c1df15d6d0472b3764";
+        assertEquals(RadioBackendProfile.HCN_AJ_31, RadioBackendProfile.forApkSha256(octoberApk));
+        assertEquals(RadioBackendProfile.UNKNOWN, RadioBackendProfile.forApkSha256(octoberApk.substring(0, 63) + "0"));
+        assertEquals(RadioBackendProfile.UNKNOWN, RadioBackendProfile.forApkSha256("AJ_2026.10.16.18_3_2424"));
+        for (String hash : new String[]{oldApk, newApk, octoberApk}) {
             RadioBackendProfile profile = RadioBackendProfile.forApkSha256(hash);
             assertTrue(profile.experimental);
             assertTrue(profile.isHcn());
@@ -195,6 +199,12 @@ public final class RadioBackendProfileTest {
     }
 
     @Test public void inspectedMainUiVersionsOnlyEnableTheirOwnTsProfile() {
+        assertMainUi(RadioBackendProfile.TS_8667Q_UI01_V15,
+                "9dbdf07bb15f16d06d773e14f0fff8b5a70257918f69cd534d498e49eff21003");
+        assertMainUi(RadioBackendProfile.TS_8259P_UI01_V13,
+                "0fe8136a86cd78c104a0c3d42b2b836ca78fadbf823e7714948cbc90a125592b");
+        assertMainUi(RadioBackendProfile.TS_8259P_V113,
+                "e35d4aff1b0c7dfa9510e392443455af4a1f36a830f5dbaaa09b3c42f492c5c2");
         assertMainUi(RadioBackendProfile.TS_8667Q_V22,
                 "b10030b68be9413a5ca5b74f7c38220cb4fd6daf8e602315e0cf6b6d9be66b14");
         assertMainUi(RadioBackendProfile.TS_8667Q_V28,

@@ -34,12 +34,19 @@ enum RadioBackendProfile {
     TS_8259P_V94("TS / 8259P UI02 V94 (experimental)",
             "1e7442fa628b2d30e822620bf1e49c9dd26a7b905f1761dd3076ad9bce045b95"),
     // Shares the V7 service prefix, but not its verified steering-wheel behavior.
-    HCN_AJ_31("HCN / MT8163 AJ 20260715 (experimental)", true),
+    HCN_AJ_31("HCN / MT8163 AJ (experimental)", true),
     SYU_250613("FYT / SYU MainServer 25.0613 (experimental)", true),
     QF_EXT("QF / FM (stock-assisted test)", true),
     DUDU_7862_261118("DUDUOS / 7862 261118 · MainServer 26.1113D (experimental)", true),
     // The first 31 entries match the HCN contract. Entry 32 is unused.
-    HCN_ZE_31("HCN / UIS8581A ZE (experimental)", true);
+    HCN_ZE_31("HCN / UIS8581A ZE (experimental)", true),
+    // Both Roadanvi builds and the Junsun V113 preserve the V28 MainUI radio interface.
+    TS_8667Q_UI01_V15("TS / Roadanvi F10 Pro 8667Q UI01 V15 (experimental)",
+            "9dbdf07bb15f16d06d773e14f0fff8b5a70257918f69cd534d498e49eff21003"),
+    TS_8259P_UI01_V13("TS / Roadanvi F10 8259P UI01 V13 (experimental)",
+            "0fe8136a86cd78c104a0c3d42b2b836ca78fadbf823e7714948cbc90a125592b"),
+    TS_8259P_V113("TS / Junsun 8259P UI02 V113 (experimental)",
+            "e35d4aff1b0c7dfa9510e392443455af4a1f36a830f5dbaaa09b3c42f492c5c2");
 
     static final String SYU_SERVER_SHA256 = "369f9cbad17464534e576f767107e17a589f2beff5f6cef016ebfefcf28d4e1e";
     static final String SYU_RADIO_SHA256 = "053e170a1fef02afc939161baa1ff016a21643d7fdb2d9aceaec6da2528baa89";
@@ -56,6 +63,14 @@ enum RadioBackendProfile {
             "83a90b00ed78766888e50d75f11bcc4fe9cc9eaf557f1d42d225639fdf495dcd";
     static final String NWD_QS8_KERNEL_SHA256 =
             "f1eeda781b4d6a758e85de567363b0b4d0c412dbd06e4a4ebca47e597b77d7db";
+    // UIS8581A ZA 2025-07-25, ZA 2025-08-25 / 09-03 and ZE 2025-11-12.
+    // These three distinct stock APKs use the 25-call map, including the older ZE.
+    static final String ZA_20250725_APK_SHA256 =
+            "c97ca67521e9ce590eabc2dfbb9cb27a9ad5ed2d23a094bc8a3b0cc3689b170c";
+    static final String ZA_20250825_APK_SHA256 =
+            "6ba352346f6a4309a213922c8f9262b656cce38fbe72b5a22516105dc8ac34e5";
+    static final String ZE_20251112_APK_SHA256 =
+            "042fc8c376ed0fffcd7ab002f3ca7fc894a77a578184e447d0b2fe3eb7688b64";
     // Junsun V1 Plus, UIS8581_ZE_2026.03.17.12_6, AutoRadio V.1.0.2512171412.
     static final String ZE_20260317_APK_SHA256 =
             "a79036a1722cda179228e56fc563682ebed9773ef883654e2d8273f3f10d3019";
@@ -77,6 +92,9 @@ enum RadioBackendProfile {
             "928dbcf773acefbddb778014a0a017768d593f2ede0d1557df225f85ab9ee53e";
     static final String MT8163_20260617_APK_SHA256 =
             "cfd33701bef5876949f1b3abcdadb3d488f34c870088d9290d9d031f7fafc46d";
+    // XTDA72SC-F EU, AJ_2026.10.16.18_3_2424. AutoRadio V.1.0.202609152111-mt8163-beta.
+    static final String MT8163_20260915_APK_SHA256 =
+            "d879ae8c67f6e917b86632e070e454418ab42bf7c9e4a1c1df15d6d0472b3764";
     static final String NWD_RADIO_SHA256 =
             "0eb6df5e6b090c45895369bdee7112f2ec83042f8d5e37fc5e701ee24e0e7842";
     static final String NWD_KERNEL_SHA256 =
@@ -135,6 +153,12 @@ enum RadioBackendProfile {
         this.mainUiSha256 = mainUiSha256;
     }
 
+    static boolean isUis8581Legacy(String hash) {
+        return ZA_20250725_APK_SHA256.equalsIgnoreCase(hash)
+                || ZA_20250825_APK_SHA256.equalsIgnoreCase(hash)
+                || ZE_20251112_APK_SHA256.equalsIgnoreCase(hash);
+    }
+
     static RadioBackendProfile forApkSha256(String hash) {
         if (SYU_SERVER_SHA256.equalsIgnoreCase(hash)) return SYU_250613;
         if (DUDU_SERVER_SHA256.equalsIgnoreCase(hash)) return DUDU_7862_261118;
@@ -142,11 +166,12 @@ enum RadioBackendProfile {
         if (ZE_20260317_APK_SHA256.equalsIgnoreCase(hash)) return HCN_ZE_31;
         if (V7_APK_SHA256.equalsIgnoreCase(hash)
                 || V7_20260918_APK_SHA256.equalsIgnoreCase(hash)) return HCN_CURRENT_31;
-        if (MT8163_APK_SHA256.equalsIgnoreCase(hash)
+        if (isUis8581Legacy(hash) || MT8163_APK_SHA256.equalsIgnoreCase(hash)
                 || MT8163_20240912_APK_SHA256.equalsIgnoreCase(hash)
                 || ATOTO_A5L_APK_SHA256.equalsIgnoreCase(hash)
                 || MT8163_20250919_APK_SHA256.equalsIgnoreCase(hash)) return HCN_LEGACY_25;
-        if (MT8163_20260617_APK_SHA256.equalsIgnoreCase(hash)) return HCN_AJ_31;
+        if (MT8163_20260617_APK_SHA256.equalsIgnoreCase(hash)
+                || MT8163_20260915_APK_SHA256.equalsIgnoreCase(hash)) return HCN_AJ_31;
         for (RadioBackendProfile profile : values()) {
             if (profile.isTs() && profile.mainUiSha256.equalsIgnoreCase(hash)) return profile;
         }
