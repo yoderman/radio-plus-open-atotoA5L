@@ -1,0 +1,52 @@
+name: Signed build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-1mbfag]
+    paths: [.github/workflows/signed-build.yml, app/**, tools/**, build.gradle, settings.gradle]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: Open the signing key
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          test -n "$SIGNING_KEY_BASE64" || { echo "::error::SIGNING_KEY_BASE64 is missing"; exit 1; }
+          test -n "$SIGNING_PASSWORD" || { echo "::error::SIGNING_PASSWORD is missing"; exit 1; }
+          echo "$SIGNING_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/signing.p12" \
+            || { echo "::error::SIGNING_KEY_BASE64 is not valid base64"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/signing.p12" -storetype PKCS12 \
+            -storepass:env SIGNING_PASSWORD -alias yoder > /dev/null \
+            || { echo "::error::The password does not open the key, or it has no alias yoder"; exit 1; }
+      - name: Build the signed APK
+        env:
+          RADIO_PLUS_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          RADIO_PLUS_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          RADIO_PLUS_KEY_ALIAS: yoder
+        run: |
+          RADIO_PLUS_KEYSTORE="$RUNNER_TEMP/signing.p12" gradle -I tools/community-beta20.gradle \
+            -PafTest=true -PsyuTest=true -PqfTest=true :app:assemblePlayRelease
+      - name: Check the signature
+        run: |
+          apk=app/build/outputs/apk/play/release/app-play-release.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+          cp "$apk" radio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio-plus
+          path: radio.apk
