@@ -110,6 +110,25 @@ whether the screen stays open. Listen for FM audio and watch for RDS updates
 on a known station. Switch stations, pause, resume and reopen Radio+.
 For the A5LTYB7T, share the results in [issue #16](https://github.com/edman01/radio-plus-open/issues/16).
 
+When the factory FM radio is already playing, the support log should show
+`ATOTO_FM_ADOPTED` and no `ATOTO_KEYS_START`. That means Radio+ read the
+existing source without queueing a playback request or a media-key marker.
+If the screen closes before those lines appear, include an ADB log and say
+whether the factory radio kept playing.
+
+RDS names can take a few seconds after a station change. The 25-call A5L
+interface exposes names only for the tuned station, so a scan result list is
+frequency-only until each station is selected. Compare a missing name with
+the factory radio on the same frequency; if the factory app also shows no
+name, the station or signal is the limit. `RDS_EVENT` in the support log
+records that a PS or RT string arrived and for which frequency, without
+recording the text.
+
+Switch to AM1 (530–1710 kHz, 10 kHz steps), tune a strong AM station and check
+that the frequency and audio follow. If the screen does not update, export the
+support log; a `READBACK_REJECTED` line records the raw band and frequency the
+service reported.
+
 ## DUDUOS FM checks
 
 For the [reported DUDUOS unit](https://www.reddit.com/r/Androidheadunits/comments/1ykti9c/comment/19u7lx2xexty9/),
