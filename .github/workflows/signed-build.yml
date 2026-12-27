@@ -7,7 +7,7 @@ on:
     paths: [.github/workflows/signed-build.yml, app/**, tools/**, build.gradle, settings.gradle]
 
 permissions:
-  contents: read
+  contents: write # To publish the release.
 
 jobs:
   apk:
@@ -52,3 +52,11 @@ jobs:
         with:
           name: radio-plus
           path: radio.apk
+      - name: Publish a release
+        if: contains(github.event.head_commit.message, '[release]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "r${{ github.run_number }}" radio.apk --target "${{ github.sha }}" --latest \
+            --title "Radio+ for the ATOTO A5L (r${{ github.run_number }})" \
+            --notes "Community Beta 20 with the ATOTO A5L fixes, including US AM. Signed with this fork's key."
