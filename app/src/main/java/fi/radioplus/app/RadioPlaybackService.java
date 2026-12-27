@@ -1924,15 +1924,20 @@ public final class RadioPlaybackService extends MediaBrowserService {
             // Resolve launcher origin after earlier station selections on this executor.
             boolean fromFavorites = wheelFavorites != null ? wheelFavorites
                     : launcherRadio == null ? visibleFavorites : stationNavigationStore.playbackFromFavorites();
-            List<FavoriteStation> stations = launcherRadio == null ? visibleStations : stationNavigationStore.load(fromFavorites);
+            List<FavoriteStation> listed = launcherRadio == null ? visibleStations : stationNavigationStore.load(fromFavorites);
             SteeringDiagnosticTrace.get().event("navigation", (next ? "next" : "previous")
-                    + " list=" + (fromFavorites ? "favorites" : "stations") + " count=" + stations.size());
-            if (stations.isEmpty()) return;
+                    + " list=" + (fromFavorites ? "favorites" : "stations") + " count=" + listed.size());
+            if (listed.isEmpty()) return;
             ConfirmedSourceRadio.Station stationSnapshot = current instanceof ConfirmedSourceRadio
                     ? ((ConfirmedSourceRadio) current).station() : null;
             int band = stationSnapshot == null ? normalizeBand(current.getCurrentBand()) : stationSnapshot.band;
             int frequency = stationSnapshot == null ? current.getCurrentFreq() : stationSnapshot.frequency;
             int liveBand = band, liveFrequency = frequency;
+            // Previous and next stay on FM or on AM, whichever is playing.
+            List<FavoriteStation> stations = new ArrayList<>();
+            for (FavoriteStation station : listed) {
+                if (FrequencyRules.isAm(station.band) == FrequencyRules.isAm(liveBand)) stations.add(station);
+            }
             HcnWheelHistory.Point origin = null;
             HcnWheelHistory wheel = atReceipt != null && atReceipt == wheelHistoryFor(current) ? atReceipt : null;
             if (wheel != null) {
@@ -3166,8 +3171,15 @@ public final class RadioPlaybackService extends MediaBrowserService {
     }
 
     private void remoteSeek(boolean up) {
-        if (!supportsRemoteTuning() || remoteTuning != null) return;
+        // A new seek takes over from one still being watched; only a scan is left to finish.
+        if (!supportsRemoteTuning()
+                || remoteTuning != null && RemoteTuning.SCAN.equals(remoteTuning.kind)) return;
         startRemoteTuning(RemoteTuning.SEEK, "remote seek", (current, epoch) -> {
+            RemoteTuning tuning = remoteTuning;
+            if (tuning != null) {
+                tuning.fromBand = normalizeBand(current.getCurrentBand());
+                tuning.fromFrequency = current.getCurrentFreq();
+            }
             if (up) current.onSeekUpEvent();
             else current.onSeekDownEvent();
         });
@@ -3220,6 +3232,11 @@ public final class RadioPlaybackService extends MediaBrowserService {
                         saveRemoteScan(tuning, band);
                     } else {
                         endRemoteTuning();
+                        // A seek stays on FM or on AM. Go back if the radio strayed.
+                        if (tuning.fromBand >= 0
+                                && FrequencyRules.isAm(band) != FrequencyRules.isAm(tuning.fromBand)) {
+                            queueStation(new FavoriteStation(tuning.fromBand, tuning.fromFrequency, ""));
+                        }
                     }
                 });
             } catch (RemoteException | RuntimeException error) {

@@ -21,6 +21,13 @@ public final class RemoteTuningTest {
         assertTrue(seek.finished(false, 88_500, 2_100));
     }
 
+    @Test public void seekEndsIfTheSearchingFlagSticks() {
+        RemoteTuning seek = new RemoteTuning(RemoteTuning.SEEK, 0);
+        assertFalse(seek.finished(true, 88_100, 100));
+        assertFalse(seek.finished(true, 88_500, 600));
+        assertTrue(seek.finished(true, 88_500, 3_600));
+    }
+
     @Test public void givesUpOnARadioThatNeverStops() {
         RemoteTuning seek = new RemoteTuning(RemoteTuning.SEEK, 0);
         assertFalse(seek.finished(true, 88_100, 29_000));

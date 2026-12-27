@@ -19,10 +19,14 @@ final class RemoteTuning {
     static final long POLL_MS = 500L;
     private static final long START_GRACE_MS = 5_000L;
     private static final long SETTLED_MS = 1_500L;
+    private static final long SEEK_STUCK_MS = 3_000L;
     private static final long SEEK_MAX_MS = 30_000L;
     private static final long SCAN_MAX_MS = 90_000L;
 
     final String kind;
+    // Where a seek set out from. Set on the radio's thread before the first reading.
+    volatile int fromBand = -1;
+    volatile int fromFrequency = -1;
     private final long startedAt;
     private boolean sawBusy;
     private int firstFrequency = -1;
@@ -42,6 +46,8 @@ final class RemoteTuning {
             changedAt = now;
         }
         if (now - startedAt >= (SCAN.equals(kind) ? SCAN_MAX_MS : SEEK_MAX_MS)) return true;
+        // The A5L can go on saying it is searching after the dial has stopped.
+        if (SEEK.equals(kind) && khz != firstFrequency && now - changedAt >= SEEK_STUCK_MS) return true;
         if (busy) {
             sawBusy = true;
             return false;
