@@ -30,9 +30,11 @@ jobs:
           test -n "$SIGNING_PASSWORD" || { echo "::error::SIGNING_PASSWORD is missing"; exit 1; }
           echo "$SIGNING_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/signing.p12" \
             || { echo "::error::SIGNING_KEY_BASE64 is not valid base64"; exit 1; }
-          keytool -list -keystore "$RUNNER_TEMP/signing.p12" -storetype PKCS12 \
-            -storepass:env SIGNING_PASSWORD -alias yoder > /dev/null \
-            || { echo "::error::The password does not open the key, or it has no alias yoder"; exit 1; }
+          if ! out=$(keytool -list -keystore "$RUNNER_TEMP/signing.p12" -storepass:env SIGNING_PASSWORD 2>&1); then
+            echo "::error::The keystore did not open: $(echo "$out" | grep -m1 'keytool error')"; exit 1
+          fi
+          echo "$out" | grep -qi '^yoder,' \
+            || { echo "::error::The keystore opens, but its aliases are: $(echo "$out" | grep PrivateKeyEntry | cut -d, -f1 | tr '\n' ' ')"; exit 1; }
       - name: Build the signed APK
         env:
           RADIO_PLUS_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
