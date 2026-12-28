@@ -5,29 +5,16 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Color;
-import android.graphics.PixelFormat;
 import android.media.AudioManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 
 public class KeyService extends AccessibilityService {
-    private final Handler handler = new Handler(Looper.getMainLooper());
     private AudioManager audio;
-    private LinearLayout bar;
-    private TextView label;
-    private ProgressBar level;
+    private Slider slider;
     private long caughtAt = -10_000;
-    private final Runnable hide = this::remove;
 
     // Android sends this for every volume change, whoever made it.
     private final BroadcastReceiver changes = new BroadcastReceiver() {
@@ -38,12 +25,13 @@ public class KeyService extends AccessibilityService {
             if (value == old || stream != AudioManager.STREAM_MUSIC) return;
             boolean ours = SystemClock.elapsedRealtime() - caughtAt < 1000;
             Log.add("Media volume " + old + " > " + value + (ours ? "" : "  (no button caught)"));
-            if (!ours) show(value, "Volume (changed elsewhere)");
+            if (!ours) slider.show();
         }
     };
 
     @Override protected void onServiceConnected() {
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        slider = new Slider(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
         registerReceiver(changes, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
         Log.add("Test turned on");
     }
@@ -64,49 +52,13 @@ public class KeyService extends AccessibilityService {
             } catch (SecurityException refused) {
                 Log.add("Volume change refused");
             }
-            show(audio.getStreamVolume(AudioManager.STREAM_MUSIC), "Volume");
+            slider.show();
         }
         return true; // Swallow both halves of the press.
     }
 
-    private void show(int value, String title) {
-        if (bar == null) {
-            bar = new LinearLayout(this);
-            bar.setBackgroundColor(Color.BLACK);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setPadding(24, 0, 24, 0);
-            label = new TextView(this);
-            label.setTextColor(Color.WHITE);
-            label.setTextSize(20);
-            label.setPadding(0, 0, 24, 0);
-            bar.addView(label);
-            level = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-            bar.addView(level, new LinearLayout.LayoutParams(0, -2, 1));
-            WindowManager.LayoutParams where = new WindowManager.LayoutParams(
-                    -1, Math.round(60 * getResources().getDisplayMetrics().density),
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.OPAQUE);
-            where.gravity = Gravity.TOP;
-            getSystemService(WindowManager.class).addView(bar, where);
-        }
-        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        level.setMax(max);
-        level.setProgress(value);
-        label.setText(title + "  " + value + " / " + max);
-        handler.removeCallbacks(hide);
-        handler.postDelayed(hide, 2000);
-    }
-
-    private void remove() {
-        View shown = bar;
-        bar = null;
-        if (shown != null) getSystemService(WindowManager.class).removeView(shown);
-    }
-
     @Override public boolean onUnbind(Intent intent) {
-        handler.removeCallbacks(hide);
-        remove();
+        slider.remove();
         unregisterReceiver(changes);
         Log.add("Test turned off");
         return false;

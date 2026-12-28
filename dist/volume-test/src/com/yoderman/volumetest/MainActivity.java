@@ -1,6 +1,7 @@
 package com.yoderman.volumetest;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -22,7 +23,13 @@ public class MainActivity extends Activity {
         column.addView(status);
         Button settings = new Button(this);
         settings.setText("Open accessibility settings");
-        settings.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        settings.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            } catch (ActivityNotFoundException missing) {
+                Log.add("No accessibility settings on this device");
+            }
+        });
         column.addView(settings);
         TextView help = text(16);
         help.setText("Turn on Volume Test there, then press the volume buttons or turn the knob, "
