@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Volume Test</string>
+    <string name="service_description">Catches the volume buttons, changes the volume without the system popup, and shows a plain test bar. Reads nothing on the screen.</string>
+</resources>
