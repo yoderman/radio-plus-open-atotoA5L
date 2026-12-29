@@ -20,7 +20,7 @@ public class MainActivity extends Activity {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(24, 24, 24, 24);
         if (system()) {
-            text(column, "SYSTEM version (green box, top right). Running as system: "
+            text(column, "SYSTEM version (three green boxes). Running as system: "
                     + (android.os.Process.myUid() == android.os.Process.SYSTEM_UID));
             button(column, "Turn box on", () -> startForegroundService(new Intent(this, SystemService.class)));
             button(column, "Turn box off", () -> stopService(new Intent(this, SystemService.class)));
@@ -50,7 +50,10 @@ public class MainActivity extends Activity {
     }
 
     private void show() {
-        log.setText(getSharedPreferences("log", MODE_PRIVATE).getString("log", "Nothing logged yet."));
+        SharedPreferences prefs = getSharedPreferences("log", MODE_PRIVATE);
+        String windows = prefs.getString("windows", null);
+        log.setText((windows == null ? "" : "Windows in reverse (top first):\n" + windows + "\n")
+                + prefs.getString("log", "Nothing logged yet."));
     }
 
     private TextView text(LinearLayout column, String s) {
